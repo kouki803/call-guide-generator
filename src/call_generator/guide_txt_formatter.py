@@ -5,7 +5,7 @@ import errno
 import html
 import re
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from call_generator.type.html_rendar_config import RenderConfig
@@ -334,7 +334,13 @@ def main():
         default=None,
         help="出力HTML/PNG内の歌詞タイトル（未指定時はファイル名から自動抽出）",
     )
-
+    parser.add_argument(
+        "-w",
+        "--width",
+        type=int,
+        default=None,
+        help="HTMLカードの幅を手動指定する"
+    )
     args = parser.parse_args()
 
     if not args.src_file.exists():
@@ -345,6 +351,8 @@ def main():
         sys.exit(1)
     
     config = RenderConfig()
+    if args.width is not None:
+        config = replace(config, card_max_width=f"{args.width}px")
     formatter = GuideTxtFormatter(config=config, song_title=args.title)
 
     try:
