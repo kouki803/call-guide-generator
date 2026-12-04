@@ -9,19 +9,24 @@ dependencies = [
     "pathvalidate>=3.3.1",
     "pillow>=13.0.0",
     "playwright>=1.64.0",
+    "pydantic>=2.14.4",
     "pynput>=1.8.1",
+    "pyside6>=6.12.1",
 ]
 
 [project.scripts]
 lrc_make = "call_generator.lrc_maker:main"
 call_record = "call_generator.call_recorder_app:main"
 png_out = "call_generator.guide_txt_formatter:main"
+migrate_export = "call_generator.tools.migrate_export:main"
+call_gui = "call_generator.gui.app:main"
 
 [dependency-groups]
 dev = [
     "mypy>=2.1.0",
     "py2puml>=0.11.0",
     "pydoctrace>=0.3.0",
+    "pytest>=9.2.0",
     "ruff>=0.16.10",
 ]
 
@@ -38,3 +43,11 @@ packages = ["src/call_generator"]
 
 [tool.ruff.lint]
 ignore = ["DTZ005"]
+
+[tool.mypy]
+mypy_path = "src"
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = ["mido", "mido.*", "pynput", "pynput.*"]
+ignore_missing_imports = true
