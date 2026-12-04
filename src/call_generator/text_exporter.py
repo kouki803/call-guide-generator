@@ -1,46 +1,51 @@
-import re
+from __future__ import annotations
+
 import unicodedata
+from collections.abc import Sequence
 from pathlib import Path
 
+from call_generator.core.lrc_parser import LrcLine, parse_lrc_file
 from call_generator.type import CallgenConfig, EventGroup, RecordedEvent
 
 
 class TextChartExporter:
     """歌詞＋コール表のテキストを書き出すクラス"""
 
-    def __init__(self, config: CallgenConfig, lrc_path: Path):
+    def __init__(
+        self,
+        config: CallgenConfig,
+        lrc_path: Path | None = None,
+        *,
+        lrc_lines: Sequence[tuple[float, str]] | None = None,
+    ):
         self.config = config
-        self.lrc_lines = self._lrc_to_lines(lrc_path)
+        if lrc_lines is not None:
+            self.lrc_lines: list[LrcLine] = sorted(
+                [LrcLine(float(t), text) for t, text in lrc_lines],
+                key=lambda x: x.timestamp,
+            )
+        elif lrc_path is not None:
+            self.lrc_lines = self._lrc_to_lines(lrc_path)
+        else:
+            raise ValueError("lrc_path または lrc_lines のいずれかを指定してください。")
 
     def _zenkaku_width(self, text: str) -> int:
         return sum(2 if unicodedata.east_asian_width(c) in "FWA" else 1 for c in text)
 
-    def _lrc_to_lines(self, lrc_path: Path) -> list[tuple[float, str]]:
-        with open(lrc_path, "r", encoding="utf-8") as f:
-            lrc_content = f.read()
-        lines: list[tuple[float, str]] = []
-        for _ in lrc_content.splitlines():
-            m = re.match(r"\[(\d+):(\d+\.\d+)\](.*)", _)
-            if m:
-                sec = int(m.group(1)) * 60 + float(m.group(2))
-                lines.append((sec, m.group(3).strip()))
-        lines.sort(key=lambda x: x[0])
-        return lines
+    def _lrc_to_lines(self, lrc_path: Path) -> list[LrcLine]:
+        return parse_lrc_file(lrc_path)
 
-    def export(self,events: list[RecordedEvent],save_path: Path) -> None:
-        """歌詞とコールの生txtを出力する
-
-        Args:
-            lrc_path (Path): lrc(歌詞)ファイルのパス
-            events (list[RecordedEvent]): イベントのリスト
-            filename (str, optional): 出力ファイル名。未指定時は現在日時から生成。
-        """
-
+    def build_chart_text(self, events: Sequence[RecordedEvent]) -> str:
+        """歌詞とコールのテキスト文字列を構築して返す（インメモリ）"""
         output: list[str] = []
-    
+
         for i, (start_t, text) in enumerate(self.lrc_lines):
             # 歌詞区間に含まれるイベントを抽出
-            next_t = self.lrc_lines[i + 1][0] if i + 1 < len(self.lrc_lines) else start_t + 10.0
+            next_t = (
+                self.lrc_lines[i + 1][0]
+                if i + 1 < len(self.lrc_lines)
+                else start_t + 10.0
+            )
             cur_events = sorted(
                 [e for e in events if start_t <= e.timestamp < next_t],
                 key=lambda x: x.timestamp,
@@ -55,7 +60,7 @@ class TextChartExporter:
                 last_v_pos = 0  # 行内の列位置
                 aggregated: list[EventGroup] = []
 
-                current__call_label = ""
+                current_call_label = ""
                 occur_count = 0
                 first_pos = 0
 
@@ -67,11 +72,11 @@ class TextChartExporter:
                         * self.config.chars_per_beat
                     )
 
-                    if e.call.label == current__call_label:
+                    if e.call.label == current_call_label:
                         occur_count += 1
                     else:
                         # ラベルが変わったのでリセット
-                        current__call_label = e.call.label
+                        current_call_label = e.call.label
                         occur_count = 1
                         first_pos = pos
 
@@ -107,10 +112,14 @@ class TextChartExporter:
 
                 output.append(call_row)
 
-        # ファイル書き出し
-        save_path = save_path.with_suffix(".txt")  
-        save_path.parent.mkdir(parents=True, exist_ok=True)
+        return "\n".join(output)
 
-        with open(save_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(output))
+    def export(self, events: Sequence[RecordedEvent], save_path: Path) -> Path:
+        """歌詞とコールの生txtを出力し、保存先パスを返す"""
+        chart_text = self.build_chart_text(events)
+
+        save_path = save_path.with_suffix(".txt")
+        save_path.parent.mkdir(parents=True, exist_ok=True)
+        save_path.write_text(chart_text, encoding="utf-8")
         print(f"Text Chart saved: {save_path}")
+        return save_path

@@ -1,60 +1,55 @@
 """Interactively add LRC timestamps to a plain, line-broken lyrics file."""
 
+from __future__ import annotations
+
 import argparse
 import msvcrt
-import time
 from pathlib import Path
 
+from call_generator.core.lrc_session import LrcSession
 from call_generator.util.fname_resolver import FnameResolver
 from call_generator.util.mediakey_controller import MediaKeyController
 
 
-def _timestamp(seconds: float) -> str:
-    centiseconds = int(seconds * 100)
-    minutes, remainder = divmod(centiseconds, 6000)
-    secs, centis = divmod(remainder, 100)
-    return f"[{minutes:02d}:{secs:02d}.{centis:02d}]"
-
-
-def _format_line(lines: list, marked: dict, index: int) -> str:
+def _format_line(session: LrcSession, index: int) -> str:
     """行のプレビュー文字列を生成"""
-    if index < 0 or index >= len(lines):
+    if index < 0 or index >= len(session.lines):
         return "(なし)"
-    raw_text = lines[index]
+    raw_text = session.lines[index]
     display_text = raw_text if raw_text.strip() else "(空白行)"
-    prefix = marked.get(index, "")
+    prefix = session.formatted_tag(index)
     return f"{prefix}{display_text}"
 
 
-def _show(lines: list, marked: dict, position: int, started_at: float | None) -> None:
+def _show(session: LrcSession) -> None:
     # 画面を完全クリアしてカーソルを左上へ
     print("\033[2J\033[H", end="")
 
-    if started_at is None:
+    if session.started_at is None:
         print(
             "【状態: 再生開始待ち】(スペース押下: 再生開始 & 1行目のスタンプ待機 / q: 終了)"
         )
-    elif position >= len(lines):
-        print("【状態: 完了】全ての行にタイムスタンプを付けました。(q: 保存して終了)")
-    else:
-        elapsed = time.monotonic() - started_at
+    elif session.is_completed:
         print(
-            f"【経過時間: {elapsed:.2f}秒】(スペース押下: 現在行にスタンプ / q: 終了)"
+            "【状態: 完了】全ての行にタイムスタンプを付けました。(Backspace: 1行戻る / q: 保存して終了)"
+        )
+    else:
+        print(
+            f"【経過時間: {session.elapsed():.2f}秒】"
+            "(スペース: スタンプ / Backspace: 1行戻る / q: 終了)"
         )
 
     print("-" * 50)
 
     # 確定行 (-2)
-    line_minus_2 = _format_line(lines, marked, position - 2)
-    print(f"   {line_minus_2}")
+    print(f"   {_format_line(session, session.position - 2)}")
 
     # 確定行 (-1)
-    line_minus_1 = _format_line(lines, marked, position - 1)
-    print(f"   {line_minus_1}")
+    print(f"   {_format_line(session, session.position - 1)}")
 
     # スタンプ待ち行 (0)
-    if position < len(lines):
-        curr_text = lines[position]
+    if not session.is_completed:
+        curr_text = session.lines[session.position]
         disp_curr = curr_text if curr_text.strip() else "(空白行)"
         print(f"> : {disp_curr}")
     else:
@@ -65,40 +60,39 @@ def _show(lines: list, marked: dict, position: int, started_at: float | None) ->
 
 def make_lrc(source: Path, lrc_out: Path) -> None:
     lines = source.read_text(encoding="utf-8-sig").splitlines()
-    marked = {}
-    position = 0
-    started_at = None
+    session = LrcSession(lines)
     media_key_controller = MediaKeyController()
 
-
-    _show(lines, marked, position, started_at)
+    _show(session)
     while True:
         key = msvcrt.getwch()
         if key.lower() == "q" or key == "\x1b":
             break
+        if key == "\x08":
+            session.undo()
+            _show(session)
+            continue
         if key != " ":
             continue
 
-        if started_at is None:
+        if session.started_at is None:
             # 初回スペース: 再生開始
             media_key_controller.send_play_pause()
-            started_at = time.monotonic()
-        elif position < len(lines):
+            session.start()
+        else:
             # 空白行であっても現在位置にタイムスタンプを付与
-            marked[position] = _timestamp(time.monotonic() - started_at)
-            position += 1
+            session.stamp_current()
 
-        _show(lines, marked, position, started_at)
+        _show(session)
 
-    output = [
-        f"{marked[i]}{line}" if i in marked else line for i, line in enumerate(lines)
-    ]
-    lrc_out.write_text("\n".join(output) + "\n", encoding="utf-8")
+    session.stop()
+    session.save(lrc_out)
     print(f"\n保存しました: {lrc_out}")
-    media_key_controller.send_play_pause()
+    if session.started_at is not None:
+        media_key_controller.send_play_pause()
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="歌詞テキストにLRCタイムスタンプを付けます"
     )
