@@ -8,10 +8,10 @@ import sys
 from dataclasses import asdict, replace
 from pathlib import Path
 
+from call_generator.core.renderer import HtmlToPngRenderer
 from call_generator.type.html_rendar_config import RenderConfig
 from call_generator.util.fname_resolver import FnameResolver
 from call_generator.util.png_metadata_writer import PngMetadataWriter
-from call_generator.util.png_renderer import PlaywrightRenderer
 
 HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="ja">
@@ -126,7 +126,7 @@ class GuideTxtFormatter:
     def __init__(
         self,
         config: RenderConfig,
-        renderer: PlaywrightRenderer | None = None,
+        renderer: HtmlToPngRenderer | None = None,
         song_title: str | None = None,
     ):
         self.config = config
@@ -135,9 +135,11 @@ class GuideTxtFormatter:
         self._renderer = renderer
         self.song_title = song_title
 
-    def _get_renderer(self) -> PlaywrightRenderer:
-        """PNG生成時に必要に応じてPlaywrightRendererインスタンス初期化"""
+    def _get_renderer(self) -> HtmlToPngRenderer:
+        """PNG生成時に必要に応じて既定の PlaywrightRenderer インスタンスを遅延初期化"""
         if self._renderer is None:
+            from call_generator.util.png_renderer import PlaywrightRenderer
+
             self._renderer = PlaywrightRenderer()
         return self._renderer
 
@@ -253,13 +255,8 @@ class GuideTxtFormatter:
 
         return "\n".join(html_elements), used_markers
 
-    def build_html_content(self, src_path: Path) -> str:
-        """テキストファイルを解析し、レンダリング用のHTML文字列を生成"""
-        raw_text = src_path.read_text(encoding="utf-8")
-        if self.song_title is None:
-            title = FnameResolver.extract_title(src_path.stem)
-        else: 
-            title = self.song_title
+    def build_html_from_text(self, raw_text: str, title: str) -> str:
+        """テキスト文字列とタイトルからレンダリング用のHTML文字列を生成（インメモリ）"""
         body_content, used_markers = self._parse_lines_to_html(raw_text)
 
         context = {
@@ -270,6 +267,28 @@ class GuideTxtFormatter:
             "extra_color_styles": self._build_extra_styles(),
         }
         return HTML_TEMPLATE.format(**context)
+
+    def build_html_content(self, src_path: Path) -> str:
+        """テキストファイルを解析し、レンダリング用のHTML文字列を生成"""
+        raw_text = src_path.read_text(encoding="utf-8")
+        if self.song_title is None:
+            title = FnameResolver.extract_title(src_path.stem)
+        else:
+            title = self.song_title
+        return self.build_html_from_text(raw_text, title)
+
+    def render_png_from_text(
+        self,
+        raw_text: str,
+        title: str,
+        out_file: Path,
+    ) -> Path:
+        """テキスト文字列から直接PNGを生成し、メタデータ付きで指定パスへ保存する"""
+        rendered_html = self.build_html_from_text(raw_text, title)
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        raw_png_data = self._get_renderer().render_to_png_bytes(rendered_html)
+        PngMetadataWriter.save_with_metadata(raw_png_data, out_file)
+        return out_file
 
     def convert_to_html(
         self,
