@@ -29,12 +29,10 @@ def test_migrate_export_dry_run_and_non_destructive_apply(tmp_path: Path) -> Non
     plans = plan_export_migration(tmp_path, exclude={"test"}, rename=False)
     assert len(plans) == 2
 
-    # dry-run では書き込まれない
     dry_count = execute_migration(plans, apply=False)
     assert dry_count == 1
     assert not (tmp_path / "Star!!" / "song.json").exists()
 
-    # apply で非破壊移行
     applied = execute_migration(plans, apply=True)
     assert applied == 1
     assert (tmp_path / "Star!!" / "song.json").exists()
@@ -81,3 +79,68 @@ def test_migrate_export_avoids_lyrics_collision_with_existing_guided_txt(
     song = repo.get("HOURGLASS")
     assert song.call_guide_path.name == "HOURGLASS.txt"
     assert song.lyrics_path.name != song.call_guide_path.name
+
+
+def test_migrate_export_separates_raw_lrc_and_guided_by_filename(
+    tmp_path: Path,
+) -> None:
+    song_dir = tmp_path / "Star!!"
+    song_dir.mkdir()
+    (song_dir / "star!!_raw.txt").write_text("歌詞A\n歌詞B\n", encoding="utf-8")
+    (song_dir / "star!!_timed_3.lrc").write_text(
+        "[00:01.00]歌詞A\n[00:05.00]歌詞B\n", encoding="utf-8"
+    )
+    (song_dir / "star!!_timed_3_261009221912.txt").write_text(
+        "歌詞A\n　　(fu)\n歌詞B\n", encoding="utf-8"
+    )
+    (song_dir / "Star!!.png").write_bytes(b"\x89PNG")
+
+    plans = plan_export_migration(tmp_path, rename=False)
+    assert execute_migration(plans, apply=True) == 1
+
+    repo = SongRepository(export_root=tmp_path)
+    song = repo.get("Star!!")
+    assert song.lyrics_path.name == "star!!_raw.txt"
+    assert song.lrc_path.name == "star!!_timed_3.lrc"
+    assert song.call_guide_path.name == "star!!_timed_3_261009221912.txt"
+
+
+def test_migrate_export_warns_and_skips_when_multiple_txts_exist(
+    tmp_path: Path,
+) -> None:
+    song_dir = tmp_path / "Ambiguous"
+    song_dir.mkdir()
+    (song_dir / "chart_a.txt").write_text("歌詞1\n", encoding="utf-8")
+    (song_dir / "chart_b.txt").write_text("歌詞2\n", encoding="utf-8")
+
+    plans = plan_export_migration(tmp_path, rename=False)
+    assert len(plans) == 1
+    assert plans[0].warning is not None
+    assert "2 件" in plans[0].warning
+    assert execute_migration(plans, apply=True) == 0
+    assert not (song_dir / "song.json").exists()
+
+
+def test_migrate_export_update_files_preserves_metadata_and_registers_added_files(
+    tmp_path: Path,
+) -> None:
+    repo = SongRepository(export_root=tmp_path)
+    project = repo.create("既存曲", bpm=175.0)
+    project.metadata.card_max_width = "600px"
+    project.save_metadata()
+    project.call_guide_path.write_text("歌詞\n　　(hi)\n", encoding="utf-8")
+
+    (project.directory / "manual_raw.txt").write_text("歌詞\n", encoding="utf-8")
+    (project.directory / "manual_timed.lrc").write_text(
+        "[00:01.00]歌詞\n", encoding="utf-8"
+    )
+
+    plans = plan_export_migration(tmp_path, update_files=True)
+    assert execute_migration(plans, apply=True) == 1
+
+    reloaded = repo.get("既存曲")
+    assert reloaded.metadata.bpm == 175.0
+    assert reloaded.metadata.card_max_width == "600px"
+    assert reloaded.lyrics_path.name == "manual_raw.txt"
+    assert reloaded.lrc_path.name == "manual_timed.lrc"
+    assert reloaded.call_guide_path.name == "既存曲_guided.txt"
