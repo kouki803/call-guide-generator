@@ -19,6 +19,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{title}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Emoji:wght@300..700&text=%F0%9F%91%8F&display=swap" rel="stylesheet">
     <style>
         *, *::before, *::after {{
             box-sizing: border-box;
@@ -31,7 +34,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             min-height: 100vh;
             margin: 0;
             padding: 32px 16px;
-            font-family: {font_family};
+            font-family: "Noto Emoji", {font_family};
         }}
         .card {{
             background: {card_bg_color};
@@ -55,7 +58,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             font-weight: 700;
             color: {title_color};
             margin: 0;
-            font-family: {font_family};
+            font-family: "Noto Emoji", {font_family};
             line-height: 1.2;
             word-break: break-word;
         }}
@@ -68,7 +71,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             border: 1px solid {border_color};
             border-radius: 4px;
             font-size: {legend_font_size};
-            font-family: {font_family};
+            font-family: "Noto Emoji", {font_family};
             white-space: nowrap;
             flex-shrink: 0;
             line-height: 1;
@@ -80,7 +83,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         .lyrics-container {{
             line-height: {line_height};
             font-size: {line_font_size};
-            font-family: {font_family};
+            font-family: "Noto Emoji", {font_family};
             word-break: break-all;
         }}
         .line {{

@@ -33,6 +33,7 @@ class PlaywrightRenderer:
             browser = p.chromium.launch(**launch_kwargs)
             page = browser.new_page(device_scale_factor=self.scale_factor)
             page.set_content(html_content)
+            page.evaluate("() => document.fonts.ready")
 
             if clip_card:
                 png_bytes = page.locator(".card").screenshot()
