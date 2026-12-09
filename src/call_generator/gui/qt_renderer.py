@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from pathlib import Path
 
 from PySide6.QtCore import (
     QBuffer,
@@ -21,6 +22,22 @@ from PySide6.QtWebEngineCore import (
     QWebEngineSettings,
 )
 from PySide6.QtWidgets import QApplication
+
+from call_generator.gui.emoji_font_adapter import path_to_base_url
+
+_CHECK_FONTS_READY_JS = """
+(() => {
+    if (!document.fonts || document.fonts.status === 'loaded') {
+        return true;
+    }
+    if (!window.__cgFontsReadyHooked) {
+        window.__cgFontsReadyHooked = true;
+        window.__cgFontsReady = false;
+        document.fonts.ready.then(() => { window.__cgFontsReady = true; });
+    }
+    return !!window.__cgFontsReady;
+})();
+"""
 
 _PREPARE_AND_MEASURE_JS = """
 (() => {
@@ -64,9 +81,46 @@ class QtWebEngineRenderer:
         self,
         scale_factor: float = 1.5,
         timeout_ms: int = 30000,
+        base_dir: Path | None = None,
     ) -> None:
         self.scale_factor = scale_factor
         self.timeout_ms = timeout_ms
+        self._base_dir = base_dir
+
+    def _wait_for_fonts_ready(self, page: QWebEnginePage) -> None:
+        """document.fonts.ready の完了を待機する（タイムアウト時はそのまま続行）"""
+        max_wait_ms = min(self.timeout_ms, 5000)
+        loop = QEventLoop()
+        done = False
+
+        deadline_timer = QTimer()
+        deadline_timer.setSingleShot(True)
+        deadline_timer.timeout.connect(loop.quit)
+
+        poll_timer = QTimer()
+        poll_timer.setSingleShot(True)
+
+        def _probe() -> None:
+            if done or not deadline_timer.isActive():
+                return
+            page.runJavaScript(_CHECK_FONTS_READY_JS, 0, _on_probe_result)
+
+        def _on_probe_result(val: object) -> None:
+            nonlocal done
+            if val is True:
+                done = True
+                loop.quit()
+                return
+            if deadline_timer.isActive():
+                poll_timer.start(20)
+
+        poll_timer.timeout.connect(_probe)
+        deadline_timer.start(max_wait_ms)
+        _probe()
+        if not done:
+            loop.exec()
+        poll_timer.stop()
+        deadline_timer.stop()
 
     def _measure_card_size(self, page: QWebEnginePage) -> _CardSize | None:
         raw_holder: list[object] = []
@@ -182,8 +236,15 @@ class QtWebEngineRenderer:
         # オフザレコード（ディスクキャッシュ非使用）プロファイルで別プロセスとの競合を回避
         profile = QWebEngineProfile()
         page = QWebEnginePage(profile)
-        page.settings().setAttribute(
+        settings = page.settings()
+        settings.setAttribute(
             QWebEngineSettings.WebAttribute.PrintElementBackgrounds, True
+        )
+        settings.setAttribute(
+            QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True
+        )
+        settings.setAttribute(
+            QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True
         )
 
         try:
@@ -200,13 +261,15 @@ class QtWebEngineRenderer:
             timeout_timer.start(self.timeout_ms)
 
             page.loadFinished.connect(_on_load_finished)
-            page.setHtml(html_content)
+            page.setHtml(html_content, path_to_base_url(self._base_dir))
             if not load_ok:
                 load_loop.exec()
             timeout_timer.stop()
 
             if not load_ok or not load_ok[0]:
                 raise RuntimeError("HTML のレンダリング読み込みに失敗しました。")
+
+            self._wait_for_fonts_ready(page)
 
             card_size = self._measure_card_size(page)
             if card_size is None or card_size.width <= 0 or card_size.height <= 0:
