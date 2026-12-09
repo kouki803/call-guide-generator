@@ -18,6 +18,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QTextEdit, QWidget
 
+from call_generator.gui.emoji_font_adapter import QtEmojiFontAdapter
 from call_generator.type.html_rendar_config import RenderConfig
 
 _STAR_PREFIX_PATTERN = re.compile(r"^([ \u3000]*)([*＊]+)")
@@ -78,10 +79,12 @@ class CallGuideHighlighter(QSyntaxHighlighter):
     def __init__(self, document: QTextDocument, config: RenderConfig) -> None:
         super().__init__(document)
         self._config = config
+        self._emoji_font = QtEmojiFontAdapter.from_render_config(config)
         self._build_formats()
 
     def set_render_config(self, config: RenderConfig) -> None:
         self._config = config
+        self._emoji_font.update_target_chars(config.emoji_font_chars)
         self._build_formats()
         self.rehighlight()
 
@@ -134,6 +137,8 @@ class CallGuideHighlighter(QSyntaxHighlighter):
                 start, end = mask_match.span(1)
                 u16_start, u16_len = _utf16_span(text, start, end)
                 self.setFormat(u16_start, u16_len, self._muted_format)
+
+        self._emoji_font.apply_to_highlighter(text, self.format, self.setFormat)
 
 
 class _LineNumberArea(QWidget):

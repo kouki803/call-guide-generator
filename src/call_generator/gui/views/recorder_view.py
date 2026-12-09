@@ -27,6 +27,7 @@ from call_generator.core.config_store import AppSettings
 from call_generator.core.lrc_parser import LrcLine, format_timestamp, parse_lrc_file
 from call_generator.core.recording_session import CallRecordingSession
 from call_generator.core.song_project import SongProject
+from call_generator.gui.widgets.emoji_font_widgets import EmojiFontListWidget
 from call_generator.gui.widgets.global_key_hook import GlobalKeyHook
 from call_generator.gui.widgets.keypad_widget import CallKeypadWidget
 from call_generator.midi_exporter import MidiExporter
@@ -228,7 +229,7 @@ class RecorderView(QWidget):
         log_header_row.addWidget(self._count_label)
         right_layout.addLayout(log_header_row)
 
-        self._event_log = QListWidget()
+        self._event_log = EmojiFontListWidget()
         right_layout.addWidget(self._event_log, stretch=1)
 
         splitter.addWidget(right_panel)

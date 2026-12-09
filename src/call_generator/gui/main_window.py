@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from call_generator.core.config_store import AppSettings, ConfigStore
 from call_generator.core.song_project import SongProject, SongRepository
+from call_generator.gui.emoji_font_adapter import get_shared_emoji_font_adapter
 from call_generator.gui.views.editor_view import EditorPreviewView
 from call_generator.gui.views.lrc_maker_view import LrcMakerView
 from call_generator.gui.views.recorder_view import RecorderView
@@ -39,6 +40,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._config_store = config_store or ConfigStore()
         self._settings = settings or self._config_store.load()
+        get_shared_emoji_font_adapter().update_target_chars(
+            self._settings.render_config.emoji_font_chars
+        )
         self._repository = SongRepository(export_root=self._settings.export_root)
         self._media_controller = MediaKeyController()
         self._current_project: SongProject | None = None
@@ -186,6 +190,9 @@ class MainWindow(QMainWindow):
         if not isinstance(new_settings, AppSettings):
             return
         self._settings = new_settings
+        get_shared_emoji_font_adapter().update_target_chars(
+            new_settings.render_config.emoji_font_chars
+        )
         self._repository = SongRepository(export_root=new_settings.export_root)
         self._sidebar.set_repository(self._repository, new_settings.default_bpm)
         self._recorder_view.apply_settings(new_settings)

@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from call_generator.core.config_store import AppSettings, ConfigStore
+from call_generator.core.emoji_font import normalize_emoji_font_chars
 from call_generator.type.call_event import CallEvent
 from call_generator.type.configs import UserProfile
 from call_generator.type.html_rendar_config import MarkerRule
@@ -355,6 +356,15 @@ class SettingsView(QWidget):
         self._line_height_spin.setDecimals(2)
         layout_form.addRow("行間 (line-height):", self._line_height_spin)
 
+        self._emoji_font_chars_edit = QLineEdit()
+        self._emoji_font_chars_edit.setPlaceholderText(
+            "例: 👏（空欄で絵文字フォント適用を無効化）"
+        )
+        self._emoji_font_chars_edit.setToolTip(
+            "エディタ・キーパッド・プレビュー・HTML/PNG で着色可能な絵文字フォントとして描画する文字を指定します"
+        )
+        layout_form.addRow("絵文字フォント対象文字:", self._emoji_font_chars_edit)
+
         layout.addWidget(layout_group)
         layout.addStretch(1)
 
@@ -403,6 +413,7 @@ class SettingsView(QWidget):
         self._title_size_spin.setValue(_parse_px(rc.title_font_size, 24))
         self._line_size_spin.setValue(_parse_px(rc.line_font_size, 16))
         self._line_height_spin.setValue(rc.line_height)
+        self._emoji_font_chars_edit.setText(rc.emoji_font_chars)
 
     def _append_keybind_row(
         self, key_char: str, label: str, midi_note: int, sound_path: str
@@ -582,6 +593,9 @@ class SettingsView(QWidget):
             title_font_size=f"{self._title_size_spin.value()}px",
             line_font_size=f"{self._line_size_spin.value()}px",
             line_height=float(self._line_height_spin.value()),
+            emoji_font_chars=normalize_emoji_font_chars(
+                self._emoji_font_chars_edit.text()
+            ),
         )
 
         return AppSettings(

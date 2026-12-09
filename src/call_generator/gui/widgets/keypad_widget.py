@@ -3,6 +3,8 @@ from __future__ import annotations
 from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import QGridLayout, QPushButton, QWidget
 
+from call_generator.gui.emoji_font_adapter import QtEmojiFontAdapter
+from call_generator.gui.widgets.emoji_font_widgets import EmojiFontPushButton
 from call_generator.type.configs import UserProfile
 
 _IDLE_BUTTON_STYLE = (
@@ -29,9 +31,12 @@ class CallKeypadWidget(QWidget):
         profile: UserProfile | None = None,
         columns: int = 3,
         parent: QWidget | None = None,
+        *,
+        emoji_font: QtEmojiFontAdapter | None = None,
     ) -> None:
         super().__init__(parent)
         self._columns = max(1, columns)
+        self._emoji_font = emoji_font
         self._buttons: dict[str, QPushButton] = {}
         self._timers: dict[str, QTimer] = {}
         self._grid = QGridLayout(self)
@@ -56,7 +61,10 @@ class CallKeypadWidget(QWidget):
             short_label = (
                 event.label if len(event.label) <= 10 else f"{event.label[:9]}…"
             )
-            btn = QPushButton(f"[{key_char}]\n{short_label}")
+            btn = EmojiFontPushButton(
+                f"[{key_char}]\n{short_label}",
+                emoji_font=self._emoji_font,
+            )
             btn.setToolTip(f"キー [{key_char}] : {event.label} (MIDI {event.midi_note})")
             btn.setMinimumHeight(52)
             btn.setStyleSheet(_IDLE_BUTTON_STYLE)

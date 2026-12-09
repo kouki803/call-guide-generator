@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QResizeEvent
+from PySide6.QtWebEngineCore import QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
@@ -22,7 +23,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from call_generator.core.emoji_font import EmojiFontPolicy
 from call_generator.core.song_project import SongProject, sanitize_song_name
+from call_generator.gui.emoji_font_adapter import path_to_base_url
 from call_generator.gui.qt_renderer import QtWebEngineRenderer
 from call_generator.gui.widgets.code_editor import CallGuideEditor
 from call_generator.gui.widgets.song_sidebar import open_in_file_manager
@@ -176,6 +179,13 @@ class EditorPreviewView(QWidget):
         splitter.addWidget(self._editor)
 
         self._preview = QWebEngineView()
+        preview_settings = self._preview.settings()
+        preview_settings.setAttribute(
+            QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True
+        )
+        preview_settings.setAttribute(
+            QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True
+        )
         self._preview.loadFinished.connect(self._on_preview_load_finished)
         splitter.addWidget(self._preview)
         splitter.splitterMoved.connect(lambda _pos, _idx: self._update_preview_zoom())
@@ -285,10 +295,16 @@ class EditorPreviewView(QWidget):
         super().resizeEvent(event)
         self._update_preview_zoom()
 
+    def _local_emoji_font_policy(self, cfg: RenderConfig) -> EmojiFontPolicy:
+        return EmojiFontPolicy.from_render_config(cfg, prefer_local=True)
+
     def _build_preview_html(self) -> str:
         """プレビュー用に指定カード幅を厳密固定した HTML を生成する"""
         cfg = self._effective_render_config()
-        formatter = GuideTxtFormatter(config=cfg)
+        formatter = GuideTxtFormatter(
+            config=cfg,
+            emoji_font_policy=self._local_emoji_font_policy(cfg),
+        )
         html_content = formatter.build_html_from_text(
             self._editor.toPlainText(),
             title=self._effective_title(),
@@ -306,13 +322,16 @@ class EditorPreviewView(QWidget):
 
     def update_preview(self) -> None:
         """現在のテキスト・設定から HTML を生成して右ペインへ即時反映する"""
+        cfg = self._effective_render_config()
+        policy = self._local_emoji_font_policy(cfg)
         html_content = self._build_preview_html()
+        base_url = path_to_base_url(policy.local_base_dir)
         self._preview_revision += 1
         rev = self._preview_revision
         self._update_preview_zoom()
 
         if not self._preview_loaded:
-            self._preview.setHtml(html_content)
+            self._preview.setHtml(html_content, base_url)
             return
 
         def _capture_and_set(scroll_y: object) -> None:
@@ -320,7 +339,7 @@ class EditorPreviewView(QWidget):
                 return
             if isinstance(scroll_y, (int, float)):
                 self._saved_scroll_y = int(scroll_y)
-            self._preview.setHtml(html_content)
+            self._preview.setHtml(html_content, base_url)
 
         self._preview.page().runJavaScript("window.scrollY || 0;", 0, _capture_and_set)
 
@@ -525,10 +544,16 @@ class EditorPreviewView(QWidget):
         QApplication.processEvents()
 
         try:
-            renderer = QtWebEngineRenderer(scale_factor=self._scale_factor)
+            cfg = self._effective_render_config()
+            policy = self._local_emoji_font_policy(cfg)
+            renderer = QtWebEngineRenderer(
+                scale_factor=self._scale_factor,
+                base_dir=policy.local_base_dir,
+            )
             formatter = GuideTxtFormatter(
-                config=self._effective_render_config(),
+                config=cfg,
                 renderer=renderer,
+                emoji_font_policy=policy,
             )
             formatter.render_png_from_text(
                 self._editor.toPlainText(),
