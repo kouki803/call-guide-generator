@@ -54,6 +54,16 @@ def get_user_config_dir(app_name: str = "call-generator") -> Path:
     return Path.home() / ".config" / app_name
 
 
+def get_fonts_dir() -> Path:
+    """パッケージ同梱フォント (assets/fonts/) のディレクトリパスを返す"""
+    meipass = getattr(sys, "_MEIPASS", None)
+    if is_frozen() and isinstance(meipass, str):
+        candidate = Path(meipass) / "call_generator" / "assets" / "fonts"
+        if candidate.exists():
+            return candidate
+    return Path(__file__).resolve().parents[1] / "assets" / "fonts"
+
+
 def get_default_config_path() -> Path:
     """アプリ全体設定ファイル (config.json) の既定パスを返す"""
     return get_user_config_dir() / "config.json"

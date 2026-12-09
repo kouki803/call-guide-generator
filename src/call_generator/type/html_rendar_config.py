@@ -64,6 +64,7 @@ class RenderConfig:
         '"BIZ UDGothic", "MS Gothic", "Osaka-mono", Consolas, '
         '"Courier New", Courier, monospace'
     )
+    emoji_font_chars: str = "👏"  # 着色可能な絵文字フォントで描画する対象文字
     title_font_size: str = "24px"
     line_font_size: str = "16px"
     legend_font_size: str = "12px"

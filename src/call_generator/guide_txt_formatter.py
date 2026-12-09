@@ -8,6 +8,7 @@ import sys
 from dataclasses import asdict, replace
 from pathlib import Path
 
+from call_generator.core.emoji_font import EmojiFontPolicy
 from call_generator.core.renderer import HtmlToPngRenderer
 from call_generator.type.html_rendar_config import RenderConfig
 from call_generator.util.fname_resolver import FnameResolver
@@ -18,10 +19,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{title}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Emoji:wght@300..700&text=%F0%9F%91%8F&display=swap" rel="stylesheet">
+    <title>{title}</title>{emoji_font_head}
     <style>
         *, *::before, *::after {{
             box-sizing: border-box;
@@ -34,7 +32,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             min-height: 100vh;
             margin: 0;
             padding: 32px 16px;
-            font-family: "Noto Emoji", {font_family};
+            font-family: {effective_font_family};
         }}
         .card {{
             background: {card_bg_color};
@@ -58,7 +56,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             font-weight: 700;
             color: {title_color};
             margin: 0;
-            font-family: "Noto Emoji", {font_family};
+            font-family: {effective_font_family};
             line-height: 1.2;
             word-break: break-word;
         }}
@@ -71,7 +69,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             border: 1px solid {border_color};
             border-radius: 4px;
             font-size: {legend_font_size};
-            font-family: "Noto Emoji", {font_family};
+            font-family: {effective_font_family};
             white-space: nowrap;
             flex-shrink: 0;
             line-height: 1;
@@ -83,7 +81,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         .lyrics-container {{
             line-height: {line_height};
             font-size: {line_font_size};
-            font-family: "Noto Emoji", {font_family};
+            font-family: {effective_font_family};
             word-break: break-all;
         }}
         .line {{
@@ -128,12 +126,16 @@ class GuideTxtFormatter:
         config: RenderConfig,
         renderer: HtmlToPngRenderer | None = None,
         song_title: str | None = None,
+        emoji_font_policy: EmojiFontPolicy | None = None,
     ):
         self.config = config
         self._rule_map = {rule.marker: rule for rule in self.config.marker_rules}
         self._marker_pattern = self._build_marker_regex()
         self._renderer = renderer
         self.song_title = song_title
+        self._emoji_font_policy = (
+            emoji_font_policy or EmojiFontPolicy.from_render_config(config)
+        )
 
     def _get_renderer(self) -> HtmlToPngRenderer:
         """PNG生成時に必要に応じて既定の PlaywrightRenderer インスタンスを遅延初期化"""
@@ -265,6 +267,10 @@ class GuideTxtFormatter:
             "legend_content": self._build_legend_html(used_markers),
             "body_content": body_content,
             "extra_color_styles": self._build_extra_styles(),
+            "emoji_font_head": self._emoji_font_policy.build_html_head(),
+            "effective_font_family": self._emoji_font_policy.build_font_family(
+                self.config.font_family
+            ),
         }
         return HTML_TEMPLATE.format(**context)
 
